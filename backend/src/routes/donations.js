@@ -1,3 +1,4 @@
+import * as amund from '@amundai/sdk';
 import express from 'express';
 import { queryGet, queryRun, queryAll } from '../db/connection.js';
 import { authenticateToken, requireRole } from '../middleware/auth.js';
@@ -5,11 +6,29 @@ import { screenFoodSafety } from '../engine/safetyEngine.js';
 import { executeAllocation } from '../engine/allocator.js';
 
 const router = express.Router();
+// Amund tracing for food safety screening
+async function tracedSafetyScreening(foodData) {
+  return await amund.run(
+    { agentName: 'food-safety-screening' },
+    async (handle) => {
+      try {
+        const result = screenFoodSafety(foodData);
+
+        handle.setOutcome(true, result.safety_status);
+
+        return result;
+      } catch (error) {
+        handle.setOutcome(false, 'screening_error');
+        throw error;
+      }
+    }
+  );
+}
 
 // Preview Food Safety Screening (Without saving)
-router.post('/preview-safety', (req, res) => {
+router.post('/preview-safety', async (req, res) => {
   try {
-    const safetyResult = screenFoodSafety(req.body);
+    const safetyResult = await tracedSafetyScreening(req.body);
     return res.json({ safety: safetyResult });
   } catch (err) {
     return res.status(400).json({ error: 'Failed to run safety screening preview.' });
@@ -105,13 +124,13 @@ router.post('/', authenticateToken, requireRole('HOTEL'), async (req, res) => {
     } = req.body;
 
     if (!food_name || !category || !servings || !preparation_time || !safe_until || !storage_method || !packaging_condition) {
-      return res.status(400).json({ 
-        error: 'Missing required food donation fields (food_name, category, servings, preparation_time, safe_until, storage_method, packaging_condition).' 
+      return res.status(400).json({
+        error: 'Missing required food donation fields (food_name, category, servings, preparation_time, safe_until, storage_method, packaging_condition).'
       });
     }
 
     // 1. Run Rule-Based Food Safety Screening
-    const safetyCheck = screenFoodSafety({
+    const safetyCheck = await tracedSafetyScreening({
       food_name,
       category,
       quantity: Number(quantity) || 10,
@@ -188,14 +207,13 @@ router.post('/', authenticateToken, requireRole('HOTEL'), async (req, res) => {
 });
 
 // Re-run safety check on existing donation
-router.post('/:id/screen-safety', authenticateToken, (req, res) => {
+router.post('/:id/screen-safety', authenticateToken, async (req, res) => {
   const donation = queryGet('SELECT * FROM food_donations WHERE id = ?', [req.params.id]);
   if (!donation) {
     return res.status(404).json({ error: 'Donation not found.' });
   }
 
-  const safetyCheck = screenFoodSafety(donation);
-
+  const safetyCheck = await tracedSafetyScreening(donation);
   queryRun(`
     UPDATE food_donations 
     SET safety_status = ?, safety_reason = ?, remaining_window_minutes = ?

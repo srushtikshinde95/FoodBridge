@@ -18,11 +18,11 @@ router.get('/evaluate/:donationId', (req, res) => {
 });
 
 // Execute AI Allocation (Single, Partial, or Manual selection)
-router.post('/allocate/:donationId', authenticateToken, (req, res) => {
+router.post('/allocate/:donationId', authenticateToken, async (req, res) => {
   try {
     const { allowPartial = true, manualCandidateId = null, partialServings = null } = req.body;
-    
-    const result = executeAllocation(req.params.donationId, {
+
+    const result = await executeAllocation(req.params.donationId, {
       allowPartial,
       manualCandidateId,
       partialServings
@@ -59,7 +59,7 @@ router.get('/history', (req, res) => {
     let explanation = {};
     try {
       explanation = JSON.parse(m.explanation_json);
-    } catch (e) {}
+    } catch (e) { }
     return { ...m, explanation };
   });
 

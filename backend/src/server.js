@@ -1,3 +1,4 @@
+import * as amund from '@amundai/sdk';
 import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
@@ -18,7 +19,17 @@ import adminRoutes from './routes/admin.js';
 import reportsRoutes from './routes/reports.js';
 import notificationsRoutes from './routes/notifications.js';
 
+
 dotenv.config();
+if (process.env.AMUND_API_KEY) {
+  amund.init({
+    apiKey: process.env.AMUND_API_KEY,
+    agentVersion: '1.0.0'
+  });
+  console.log('Amund observability initialized successfully.');
+} else {
+  console.warn('Amund API key missing. Observability disabled.');
+}
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);

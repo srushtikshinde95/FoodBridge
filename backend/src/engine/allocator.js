@@ -1,3 +1,4 @@
+import * as amund from '@amundai/sdk';
 import { evaluateCandidatesForDonation } from './matchingEngine.js';
 import { generateRoute } from './routingEngine.js';
 import { queryRun, queryGet, queryAll } from '../db/connection.js';
@@ -6,7 +7,7 @@ import { queryRun, queryGet, queryAll } from '../db/connection.js';
  * Automatically or manually allocate food donations to top feasible NGOs.
  * Supports partial allocation if available servings exceed the top NGO's requested count.
  */
-export function executeAllocation(donationId, options = {}) {
+function executeAllocationInternal(donationId, options = {}) {
   const { allowPartial = true, manualCandidateId = null, partialServings = null } = options;
 
   const evaluation = evaluateCandidatesForDonation(donationId);
@@ -205,4 +206,25 @@ function createMatchAndDelivery(donation, hotel, candidate, allocatedServings) {
     match_score: candidate.final_match_score,
     explanation
   };
+}
+// Amund tracing for food allocation
+export async function executeAllocation(donationId, options = {}) {
+  return await amund.run(
+    { agentName: 'food-allocation' },
+    async (handle) => {
+      try {
+        const result = executeAllocationInternal(donationId, options);
+
+        handle.setOutcome(
+          result.success,
+          result.success ? result.donation_status : 'no_feasible_match'
+        );
+
+        return result;
+      } catch (error) {
+        handle.setOutcome(false, 'allocation_error');
+        throw error;
+      }
+    }
+  );
 }
